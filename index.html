@@ -243,6 +243,109 @@ var markIdx=DATA.marks.map(function(m){
   return best;
 });
 
+/* ---------- koridor jalan bebas bangunan ----------
+   Peta OSM dikompres ~2,6x, sedangkan pita jalan digambar selebar
+   meter asli, jadi tapak rumah di tepi jalan tertelan badan jalan.
+   Semua bangunan/POI/dekorasi disaring terhadap koridor ini:
+   jalan utama aspal 7,6 (setengah 3,8) + jarak aman 1,2 dari tepi,
+   jalan samping selebar tabelnya + jarak aman 1,0 dari tepi.
+   Clearance >= 0 artinya bebas koridor. */
+var ROAD_WIDTHS={trunk:8.5,trunk_link:6,primary:8,secondary:7,tertiary:5.6,unclassified:4.6,residential:3.8,service:3,track:2.6,living_street:3.6};
+var MAIN_HALF=3.8,MAIN_MARGIN=1.2,SIDE_MARGIN=1.0;
+var corridorReport={buildingsScreened:0,buildingsKept:0,buildingsRemoved:0,buildingsBackfilled:0,
+  minKeptClearance:null,movedSpots:[],movedPois:[],movedSigns:[],treesResampled:0,treesRemoved:0,
+  polesMoved:0,polesRemoved:0,unresolved:[]};
+window.__corridorReport=corridorReport;
+var corridorSegs=[],corridorGrid={},corridorQueryId=0;
+var CORR_CELL=32,CORR_EXP=15;
+function addCorridorSeg(ax,az,bx,bz,half,margin){
+  var sg={ax:ax,az:az,bx:bx,bz:bz,half:half,margin:margin,seen:0};
+  corridorSegs.push(sg);
+  var x0=Math.floor((Math.min(ax,bx)-CORR_EXP)/CORR_CELL),x1=Math.floor((Math.max(ax,bx)+CORR_EXP)/CORR_CELL);
+  var z0=Math.floor((Math.min(az,bz)-CORR_EXP)/CORR_CELL),z1=Math.floor((Math.max(az,bz)+CORR_EXP)/CORR_CELL);
+  for(var gx=x0;gx<=x1;gx++)for(var gz=z0;gz<=z1;gz++){
+    var key=gx+','+gz;(corridorGrid[key]=corridorGrid[key]||[]).push(sg);
+  }
+}
+(function(){
+  for(var i=0;i<SAMPLES;i++)addCorridorSeg(samples[i].x,samples[i].z,samples[i+1].x,samples[i+1].z,MAIN_HALF,MAIN_MARGIN);
+  DATA.roads.forEach(function(r){
+    var half=(ROAD_WIDTHS[r[0]]||4)/2,pts=r[1];
+    for(var j=0;j<pts.length-1;j++)addCorridorSeg(pts[j][0],pts[j][1],pts[j+1][0],pts[j+1][1],half,SIDE_MARGIN);
+  });
+})();
+function corridorCandidates(x,z,rad){
+  corridorQueryId++;
+  var out=[];
+  var x0=Math.floor((x-rad)/CORR_CELL),x1=Math.floor((x+rad)/CORR_CELL);
+  var z0=Math.floor((z-rad)/CORR_CELL),z1=Math.floor((z+rad)/CORR_CELL);
+  for(var gx=x0;gx<=x1;gx++)for(var gz=z0;gz<=z1;gz++){
+    var cell=corridorGrid[gx+','+gz];if(!cell)continue;
+    for(var i=0;i<cell.length;i++){
+      if(cell[i].seen===corridorQueryId)continue;
+      cell[i].seen=corridorQueryId;out.push(cell[i]);
+    }
+  }
+  return out;
+}
+function ptSegDist(px,pz,ax,az,bx,bz){
+  var dx=bx-ax,dz=bz-az,L2=dx*dx+dz*dz;
+  var t=L2===0?0:clamp(((px-ax)*dx+(pz-az)*dz)/L2,0,1);
+  var cx=ax+t*dx,cz=az+t*dz;
+  return Math.hypot(px-cx,pz-cz);
+}
+function segSegDist(ax,az,bx,bz,cx,cz,dx,dz){
+  function orient(px,pz,qx,qz,rx,rz){
+    var v=(qx-px)*(rz-pz)-(qz-pz)*(rx-px);
+    return Math.abs(v)<1e-12?0:(v>0?1:-1);
+  }
+  var o1=orient(ax,az,bx,bz,cx,cz),o2=orient(ax,az,bx,bz,dx,dz);
+  var o3=orient(cx,cz,dx,dz,ax,az),o4=orient(cx,cz,dx,dz,bx,bz);
+  if(o1!==o2&&o3!==o4)return 0;
+  return Math.min(ptSegDist(ax,az,cx,cz,dx,dz),ptSegDist(bx,bz,cx,cz,dx,dz),
+                  ptSegDist(cx,cz,ax,az,bx,bz),ptSegDist(dx,dz,ax,az,bx,bz));
+}
+/* jarak persegi panjang berorientasi (pusat x,z, sudut rotY, setengah
+   lebar hw, setengah dalam hd) ke koridor; negatif = menimpa koridor */
+function rectClearance(x,z,ang,hw,hd,earlyExit){
+  var c=Math.cos(ang),sn=Math.sin(ang),corners=[];
+  [[hw,hd],[hw,-hd],[-hw,-hd],[-hw,hd]].forEach(function(p){
+    corners.push([x+p[0]*c+p[1]*sn,z-p[0]*sn+p[1]*c]);
+  });
+  var cand=corridorCandidates(x,z,Math.hypot(hw,hd));
+  var worst=Infinity;
+  for(var i=0;i<cand.length;i++){
+    var sg=cand[i];
+    /* ujung segmen di dalam persegi? */
+    var inside=false;
+    [[sg.ax,sg.az],[sg.bx,sg.bz]].forEach(function(p){
+      var ex=p[0]-x,ez=p[1]-z;
+      var lx=ex*c-ez*sn,lz=ex*sn+ez*c;
+      if(Math.abs(lx)<=hw&&Math.abs(lz)<=hd)inside=true;
+    });
+    var d=inside?0:Infinity;
+    if(!inside)for(var e=0;e<4;e++){
+      var a=corners[e],b=corners[(e+1)%4];
+      d=Math.min(d,segSegDist(sg.ax,sg.az,sg.bx,sg.bz,a[0],a[1],b[0],b[1]));
+      if(d===0)break;
+    }
+    var cl=d-sg.half-sg.margin;
+    if(cl<worst)worst=cl;
+    if(earlyExit&&worst<0)return worst;
+  }
+  return worst;
+}
+function pointClearance(x,z,r,earlyExit){
+  var cand=corridorCandidates(x,z,1),worst=Infinity;
+  for(var i=0;i<cand.length;i++){
+    var sg=cand[i];
+    var cl=ptSegDist(x,z,sg.ax,sg.az,sg.bx,sg.bz)-sg.half-sg.margin-(r||0);
+    if(cl<worst)worst=cl;
+    if(earlyExit&&worst<0)return worst;
+  }
+  return worst;
+}
+
 /* ---------- pembangun pita jalan/sungai ---------- */
 function ribbonGeo(pts,width,y,offset){
   var pos=[],idx=[];
@@ -306,9 +409,8 @@ var _stdCache={};function std(color,rough,metal){var k=color+'|'+rough+'|'+metal
   var river=new THREE.Mesh(mergedRibbons(DATA.rivers,function(){return 16;},0.045),
     new THREE.MeshStandardMaterial({color:0x35a6d8,roughness:0.18,metalness:0.05}));
   river.receiveShadow=true;scene.add(river);
-  var widths={trunk:8.5,trunk_link:6,primary:8,secondary:7,tertiary:5.6,unclassified:4.6,residential:3.8,service:3,track:2.6,living_street:3.6};
   var side=new THREE.Mesh(mergedRibbons(DATA.roads.map(function(r){return {pts:r[1],type:r[0]};}),
-    function(r){return widths[r.type]||4;},0.035),std(0x9aa0a3,0.95));
+    function(r){return ROAD_WIDTHS[r.type]||4;},0.035),std(0x9aa0a3,0.95));
   side.receiveShadow=true;scene.add(side);
   var smoothPts=[];for(var i=0;i<=SAMPLES;i+=3)smoothPts.push(samples[i]);
   var shoulder=new THREE.Mesh(ribbonGeo(smoothPts,9.4,0.05,0),std(0xcbb98d,1));
@@ -332,10 +434,24 @@ var _stdCache={};function std(color,rough,metal){var k=color+'|'+rough+'|'+metal
   scene.add(dashes);
 })();
 
-/* bangunan asli (tapak OSM) sebagai rumah berdinding pastel + atap */
+/* bangunan asli (tapak OSM) sebagai rumah berdinding pastel + atap.
+   Disaring terhadap koridor jalan utama + jalan samping memakai
+   tapak atap (0,616 x lebar/dalam, termasuk overhang atap 1,12):
+   yang menimpa koridor dibuang, yang lolos dari seluruh data
+   (termasuk cadangan di luar 2600 pertama) digambar. */
 var buildingGrid={};
 (function(){
-  var list=DATA.buildings.slice(0,2600);
+  var list=[];
+  DATA.buildings.forEach(function(b,i){
+    corridorReport.buildingsScreened++;
+    var cl=rectClearance(b[0],b[1],b[2],b[3]*0.616,b[4]*0.616,true);
+    if(cl<0){corridorReport.buildingsRemoved++;return;}
+    if(corridorReport.minKeptClearance===null||cl<corridorReport.minKeptClearance)
+      corridorReport.minKeptClearance=cl;
+    if(i>=2600)corridorReport.buildingsBackfilled++;
+    list.push(b);
+  });
+  corridorReport.buildingsKept=list.length;
   var wallGeo=new THREE.BoxGeometry(1,1,1);wallGeo.translate(0,0.5,0);
   var walls=new THREE.InstancedMesh(wallGeo,new THREE.MeshStandardMaterial({roughness:0.9}),list.length);
   /* atap prisma segitiga */
@@ -372,9 +488,16 @@ var buildingGrid={};
   var m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),col=new THREE.Color();
   var greens=[0x2f9e44,0x40b34f,0x57c84b,0x1f8a4c,0x74c94f];
   for(var i=0;i<N;i++){
-    var sm=sampleAt(rnd()*routeLen),side=rnd()<0.5?-1:1;
-    var p=sm.p.clone().add(leftOf(sm.tan).multiplyScalar(side*(9+rnd()*70)));
-    var sc=0.8+rnd()*1.5;
+    var sc=0.8+rnd()*1.5,p=null;
+    /* pohon tidak boleh menimpa koridor jalan utama/samping
+       (termasuk tajuknya): coba posisi lain, kalau gagal dibuang */
+    for(var attempt=0;attempt<10;attempt++){
+      var sm=sampleAt(rnd()*routeLen),side=rnd()<0.5?-1:1;
+      var cand=sm.p.clone().add(leftOf(sm.tan).multiplyScalar(side*(9+rnd()*70)));
+      if(pointClearance(cand.x,cand.z,1.7*sc,true)>=0){p=cand;break;}
+      corridorReport.treesResampled++;
+    }
+    if(!p){corridorReport.treesRemoved++;p=new THREE.Vector3(0,-50,0);sc=0.001;}
     e.set(0,rnd()*6.28,0);q.setFromEuler(e);
     m4.compose(new THREE.Vector3(p.x,1.3*sc,p.z),q,new THREE.Vector3(sc,sc,sc));trunk.setMatrixAt(i,m4);
     m4.compose(new THREE.Vector3(p.x,(2.6+1.2)*sc,p.z),q,new THREE.Vector3(sc,sc*(0.85+rnd()*0.5),sc));
@@ -385,11 +508,24 @@ var buildingGrid={};
   var poles=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14,0.18,9,6),std(0x8a8f94,0.8),poleCount);
   var arms=new THREE.InstancedMesh(new THREE.BoxGeometry(2.6,0.16,0.16),std(0x6d7278,0.8),poleCount);
   for(var j=0;j<poleCount;j++){
-    var sm2=sampleAt(j*52+20),sd=j%2?1:-1;
-    var pp=sm2.p.clone().add(leftOf(sm2.tan).multiplyScalar(sd*7.2));
+    var sd=j%2?1:-1,pp=null,sm2=null,poleScale=1;
+    /* tiang di tepi jalan utama, tapi jangan sampai berdiri di
+       tengah jalan samping yang menyeberang: geser sepanjang
+       rute / pindah sisi, kalau tetap kena dibuang */
+    var tries=[[0,sd],[7,sd],[-7,sd],[14,sd],[-14,sd],[0,-sd],[21,sd],[-21,sd]];
+    for(var ti=0;ti<tries.length;ti++){
+      sm2=sampleAt(j*52+20+tries[ti][0]);
+      var cand2=sm2.p.clone().add(leftOf(sm2.tan).multiplyScalar(tries[ti][1]*7.2));
+      if(pointClearance(cand2.x,cand2.z,0.25,true)>=0){
+        pp=cand2;
+        if(ti>0)corridorReport.polesMoved++;
+        break;
+      }
+    }
+    if(!pp){corridorReport.polesRemoved++;pp=new THREE.Vector3(0,-50,0);poleScale=0.001;sm2=sampleAt(j*52+20);}
     e.set(0,Math.atan2(sm2.tan.x,sm2.tan.z),0);q.setFromEuler(e);
-    m4.compose(new THREE.Vector3(pp.x,4.5,pp.z),q,new THREE.Vector3(1,1,1));poles.setMatrixAt(j,m4);
-    m4.compose(new THREE.Vector3(pp.x,8.5,pp.z),q,new THREE.Vector3(1,1,1));arms.setMatrixAt(j,m4);
+    m4.compose(new THREE.Vector3(pp.x,4.5*poleScale,pp.z),q,new THREE.Vector3(poleScale,poleScale,poleScale));poles.setMatrixAt(j,m4);
+    m4.compose(new THREE.Vector3(pp.x,8.5*poleScale,pp.z),q,new THREE.Vector3(poleScale,poleScale,poleScale));arms.setMatrixAt(j,m4);
   }
   poles.castShadow=true;scene.add(poles);scene.add(arms);
 })();
@@ -431,6 +567,78 @@ function placeAtS(obj,s,side,off,faceRoad){
   var heading=Math.atan2(sm.tan.x,sm.tan.z);
   obj.rotation.y=faceRoad?heading+(side>0?-Math.PI/2:Math.PI/2):heading;
   scene.add(obj);return {p:p,sm:sm};
+}
+/* tapak lokal [cx,cz,setengahLebar,setengahDalam] bangunan wajib:
+   +z lokal menghadap jalan, +x lokal searah jalan */
+var FP_WARUNG=[[0,0.6,4.0,3.7]];
+var FP_TAMBAL=[[0,0.6,4.0,3.7],[4.6,2.6,0.85,0.85]];
+var FP_SCHOOL=[[0,0,9,4.2],[0,8,7.5,2.3]];
+var FP_MASJID=[[0,0,5.7,4.7],[0,5.2,4,0.35],[7,-2,1.15,1.15]];
+var FP_GAPURA=[[-5.2,0,1.45,1.15],[5.2,0,1.45,1.15],[0,5,7.2,2.1]];
+var FP_TAMBAK=[[-18,-13,15.5,10.5],[18,-13,15.5,10.5],[-18,13,15.5,10.5],[18,13,15.5,10.5],[0,20.6,4,3.7]];
+function fpSign(w){return [[0,0,w/2,0.35]];}
+function pasarFootprint(stallCount){
+  var fp=[[0,7,5.6,0.4],[0,-11,3.6,15.2]];
+  for(var i=0;i<stallCount;i++){
+    var sd=i%2?1:-1,rowZ=-Math.floor(i/2)*8;
+    fp.push([sd*7.13,rowZ,2.9,3.35]);
+    fp.push([sd*3.6,rowZ,2.55,2.55]);
+  }
+  return fp;
+}
+function footprintClearance(obj,footprint){
+  var ang=obj.rotation.y,c=Math.cos(ang),sn=Math.sin(ang),worst=Infinity;
+  for(var i=0;i<footprint.length;i++){
+    var f=footprint[i];
+    var wx=obj.position.x+f[0]*c+f[1]*sn;
+    var wz=obj.position.z-f[0]*sn+f[1]*c;
+    var cl=rectClearance(wx,wz,ang,f[2],f[3],true);
+    if(cl<worst)worst=cl;
+    if(worst<0)return worst;
+  }
+  return worst;
+}
+/* Tempatkan bangunan wajib/papan di tepi jalan di luar koridor.
+   Posisi awal dicoba dulu; kalau tapaknya menimpa koridor jalan
+   utama/samping (termasuk ruas rute lain yang melingkar dekat),
+   cari posisi bebas terdekat: geser sepanjang rute, menjauh/
+   mendekat, terakhir pindah sisi jalan. */
+function placeClear(obj,s,side,off,footprint,label,kind){
+  var alongs=[0,8,-8,16,-16,24,-24,36,-36,48,-48,64,-64,84,-84,110,-110,140,-140];
+  var outwards=[0,3,-3,6,-6,10,-10,14,20,28,38,50];
+  var candidates=[];
+  [false,true].forEach(function(flip){
+    alongs.forEach(function(along){
+      outwards.forEach(function(outward){
+        candidates.push({along:along,outward:outward,flip:flip,
+          penalty:Math.abs(along)*0.6+Math.abs(outward)*1.7+(flip?70:0)});
+      });
+    });
+  });
+  candidates.sort(function(a,b){return a.penalty-b.penalty;});
+  var best=null;
+  for(var i=0;i<candidates.length;i++){
+    var cand=candidates[i],effSide=cand.flip?-side:side;
+    var placed=placeAtS(obj,s+cand.along,effSide,off+cand.outward,true);
+    var cl=footprintClearance(obj,footprint);
+    if(!best||cl>best.clearance)
+      best={along:cand.along,outward:cand.outward,flip:cand.flip,side:effSide,
+            clearance:cl,x:obj.position.x,z:obj.position.z,rotY:obj.rotation.y};
+    if(cl>=0)break;
+  }
+  obj.position.x=best.x;obj.position.z=best.z;obj.rotation.y=best.rotY;
+  var sm=sampleAt(s+best.along);
+  var trigger=sm.p.clone().add(leftOf(sm.tan).multiplyScalar(best.side*8));
+  var moved=best.along!==0||best.outward!==0||best.flip;
+  if(moved&&label){
+    var rec={name:label,along:best.along,outward:best.outward,flip:best.flip,
+             clearance:Math.round(best.clearance*100)/100};
+    if(kind==='sign')corridorReport.movedSigns.push(rec);
+    else corridorReport.movedSpots.push(rec);
+  }
+  if(best.clearance<0)corridorReport.unresolved.push(label||'spot');
+  return {p:obj.position.clone(),trigger:trigger,along:best.along,
+          outward:best.outward,side:best.side,clearance:best.clearance,moved:moved};
 }
 var people=[];var animatedBits=[];
 var skinCols=[0xc68642,0xa9713c,0xe0ac69,0x8d5524];
@@ -535,24 +743,27 @@ function school(name){
   return g;
 }
 function pasar(signText,stallCount){
+  /* +z lokal menghadap jalan: papan di depan (z=7), lapak dan
+     pengunjung menjauh ke belakang (z<=0) supaya tidak ada lapak
+     yang masuk badan jalan */
   var g=new THREE.Group();
   var sign=signBoard([signText,'RAMAI • MURAH • MEGILAN'],'#f57c00','#ffffff',11,2.6);
-  sign.position.set(0,5.6,0);g.add(sign);
+  sign.position.set(0,5.6,7);g.add(sign);
   for(var i=0;i<stallCount;i++){
     var side=i%2?1:-1,row=Math.floor(i/2);
     var st=warung([pick(['SAYUR','BUAH','AYAM','IKAN','BUMBU','JAJANAN','KOPI','SATE'])],pick(shirtCols),{people:2});
     st.scale.setScalar(0.82);
-    st.position.set(side*7.5,0,-row*8+8);
+    st.position.set(side*7.5,0,-row*8);
     st.rotation.y=side>0?-Math.PI/2:Math.PI/2;
     g.add(st);
     var umb=new THREE.Mesh(new THREE.ConeGeometry(2.5,1.1,9),std(pick(shirtCols),0.9));
-    umb.position.set(side*3.6,3.3,-row*8+8);umb.castShadow=true;g.add(umb);
+    umb.position.set(side*3.6,3.3,-row*8);umb.castShadow=true;g.add(umb);
     var upole=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,3.3,6),std(0x8d6e63,0.9));
-    upole.position.set(side*3.6,1.65,-row*8+8);g.add(upole);
+    upole.position.set(side*3.6,1.65,-row*8);g.add(upole);
   }
   for(var p=0;p<16;p++){
     var person=makePerson(0.92+rnd()*0.14,rnd()<0.55);
-    person.position.set((rnd()-0.5)*7,0,10-rnd()*30);
+    person.position.set((rnd()-0.5)*7,0,4-rnd()*30);
     person.rotation.y=rnd()*6.28;g.add(person);
   }
   return g;
@@ -577,7 +788,7 @@ DATA.names.forEach(function(name,i){
   var s=markIdx[i]*spacing;
   var sign=signBoard(['SELAMAT DATANG','DESA '+name.toUpperCase()],'#0d6e3f','#ffffff',7.6,2.7);
   sign.position.y=3.1;
-  placeAtS(sign,s,1,8.2,true);
+  placeClear(sign,s,1,8.2,fpSign(7.6),'Papan Desa '+name,'sign');
 });
 /* gapura finis Pucuk */
 (function(){
@@ -599,46 +810,50 @@ DATA.names.forEach(function(name,i){
   var banner=new THREE.Mesh(new THREE.BoxGeometry(11.6,2.2,0.2),
     new THREE.MeshStandardMaterial({map:tex,roughness:0.7}));
   banner.position.y=7.6;g.add(banner);
+  /* tiang gerbang +-5,4: di luar koridor jalan utama (5,0);
+     spanduknya melintang di atas jalan seperti gerbang finis */
   g.position.copy(sm.p);g.rotation.y=Math.atan2(sm.tan.x,sm.tan.z);
   scene.add(g);
 })();
 
 /* tempat jajan & detail lokal wajib */
 var spots=[];
-function addSpot(name,s,side,obj,off,ageCut,msg){
-  var placed=placeAtS(obj,s,side,off||11,true);
-  spots.push({name:name,pos:placed.p.clone(),ageCut:ageCut,msg:msg,cool:0});
+function addSpot(name,s,side,obj,off,ageCut,msg,footprint){
+  /* bangunan di luar koridor; titik jajan di tepi jalan (trigger)
+     supaya tetap terjangkau dari jalan walau bangunan digeser */
+  var placed=placeClear(obj,s,side,off||11,footprint||FP_WARUNG,name,'spot');
+  spots.push({name:name,pos:placed.trigger,ageCut:ageCut,msg:msg,cool:0});
   return placed;
 }
 function markS(i,plus){return markIdx[i]*spacing+(plus||0);}
-addSpot('Pasar Sore / Pasar Sendere',markS(0,55),-1,pasar('PASAR SORE • SENDERE',6),13,3,'Jajan di Pasar Sore, perut kenyang hati senang!');
+addSpot('Pasar Sore / Pasar Sendere',markS(0,55),-1,pasar('PASAR SORE • SENDERE',6),13,3,'Jajan di Pasar Sore, perut kenyang hati senang!',pasarFootprint(6));
 addSpot('Soto Kedai Mama Ajeng',markS(1,-25),1,warung(['SOTO KEDAI','MAMA AJENG'],0xfb8c00,{steam:true,people:4,signBg:'#fff3e0',signFg:'#e65100'}),11,5,'Soto Kedai Mama Ajeng Parengan memang megilan!');
 addSpot('Warung Sate Bu Riya Jaya',markS(1,70),-1,warung(['WARUNG SATE','BU RIYA JAYA'],0x43a047,{steam:true}),11,4,'Sate empuk, bumbu kacang mantap!');
 addSpot('Warung Rawon Maduran',markS(2,-60),1,warung(['WARUNG RAWON','MADURAN'],0x5d4037,{steam:true,signFg:'#4e342e'}),11,4,'Rawon hitam gurih, tenaga balik lagi!');
 (function(){
   var sch=school('SMP NEGERI 1 MADURAN');
-  var placed=placeAtS(sch,markS(2,45),-1,17,true);
-  spots.push({name:'SMP Negeri 1 Maduran',pos:placed.p.clone(),ageCut:2,msg:'Mampir SMP Negeri 1 Maduran, ingat masa sekolah!',cool:0});
+  var placed=placeClear(sch,markS(2,45),-1,17,FP_SCHOOL,'SMP Negeri 1 Maduran','spot');
+  spots.push({name:'SMP Negeri 1 Maduran',pos:placed.trigger,ageCut:2,msg:'Mampir SMP Negeri 1 Maduran, ingat masa sekolah!',cool:0});
 })();
 addSpot('Pecel Pincuk Pangean',markS(3,10),1,warung(['PECEL PINCUK','PANGEAN'],0x2e9e4f,{steam:true,signFg:'#1b7a43'}),11,4,'Pecel pincuk daun jati, segar banget!');
-addSpot('Pasar Sekaran',markS(4,-35),-1,pasar('PASAR SEKARAN',10),14,5,'Pasar Sekaran ramai pol! Jajan dulu biar muda lagi.');
+addSpot('Pasar Sekaran',markS(4,-35),-1,pasar('PASAR SEKARAN',10),14,5,'Pasar Sekaran ramai pol! Jajan dulu biar muda lagi.',pasarFootprint(10));
 (function(){
   var g=gapura(['WISATA RELIGI','JOKO TINGKIR']);
-  var placed=placeAtS(g,markS(4,95),1,13,true);
+  /* pengunjung di halaman gapura (lokal +z ke arah jalan, tapi
+     tetap di luar koridor), ikut bergeser bersama gapuranya */
   for(var i=0;i<6;i++){
     var person=makePerson(0.95,rnd()<0.5);
-    var sm=sampleAt(markS(4,95));
-    var pp=sm.p.clone().add(leftOf(sm.tan).multiplyScalar(10+rnd()*7));
-    person.position.set(pp.x+(rnd()-0.5)*8,0,pp.z+(rnd()-0.5)*8);
-    scene.add(person);
+    person.position.set((rnd()-0.5)*13,0,3.4+rnd()*3.4);
+    g.add(person);
   }
-  spots.push({name:'Wisata Religi Joko Tingkir',pos:placed.p.clone(),ageCut:3,msg:'Mampir Wisata Religi Joko Tingkir, hati adem.',cool:0});
+  var placed=placeClear(g,markS(4,95),1,13,FP_GAPURA,'Wisata Religi Joko Tingkir','spot');
+  spots.push({name:'Wisata Religi Joko Tingkir',pos:placed.trigger,ageCut:3,msg:'Mampir Wisata Religi Joko Tingkir, hati adem.',cool:0});
 })();
 addSpot('Sate & Kopi Moro',markS(5,20),-1,warung(['SATE MORO','+ KOPI HITAM'],0x6a1b9a,{steam:true,signFg:'#6a1b9a'}),11,4,'Sate Moro plus kopi, mata langsung melek!');
 (function(){
   var m=masjid('MASJID KEMBANGAN');
-  var placed=placeAtS(m,markS(6,15),1,16,true);
-  spots.push({name:'Masjid Kembangan',pos:placed.p.clone(),ageCut:2,msg:'Istirahat sebentar di Masjid Kembangan.',cool:0});
+  var placed=placeClear(m,markS(6,15),1,16,FP_MASJID,'Masjid Kembangan','spot');
+  spots.push({name:'Masjid Kembangan',pos:placed.trigger,ageCut:2,msg:'Istirahat sebentar di Masjid Kembangan.',cool:0});
 })();
 addSpot('Warung Kopi Siman',markS(7,25),-1,warung(['WARUNG KOPI','SIMAN'],0x795548,{people:5,signFg:'#4e342e'}),11,3,'Kopi Siman, ngobrol santai dulu.');
 (function(){
@@ -649,7 +864,7 @@ addSpot('Warung Kopi Siman',markS(7,25),-1,warung(['WARUNG KOPI','SIMAN'],0x7955
     var tire=new THREE.Mesh(new THREE.TorusGeometry(0.55,0.22,8,16),std(0x212121,0.95));
     tire.position.set(4.6,0.55+i*0.48,2.6);tire.rotation.x=Math.PI/2;tire.castShadow=true;g.add(tire);
   }
-  addSpot('Tambal Ban Bulu Tengger',markS(8,20),1,g,11,2,'Cek ban di tambal ban Bulu Tengger, aman!');
+  addSpot('Tambal Ban Bulu Tengger',markS(8,20),1,g,11,2,'Cek ban di tambal ban Bulu Tengger, aman!',FP_TAMBAL);
 })();
 (function(){
   /* tambak Miru: kolam biru + gubuk */
@@ -665,11 +880,13 @@ addSpot('Warung Kopi Siman',markS(7,25),-1,warung(['WARUNG KOPI','SIMAN'],0x7955
   }
   var hut=warung(['TAMBAK MIRU','IKAN SEGAR'],0x00838f,{people:3,signFg:'#006064'});
   hut.position.set(0,0,20);g.add(hut);
-  addSpot('Tambak Miru',markS(9,60),-1,g,30,3,'Ikan tambak Miru segar, jajan dulu!');
+  addSpot('Tambak Miru',markS(9,60),-1,g,30,3,'Ikan tambak Miru segar, jajan dulu!',FP_TAMBAK);
 })();
 addSpot('Warung Kopi Pucuk',markS(10,-140),1,warung(['WARUNG KOPI','PUCUK'],0xe64a19,{people:4,signFg:'#bf360c'}),11,3,'Kopi terakhir sebelum finis Pucuk!');
 
-/* POI asli OSM di dekat rute: papan kecil nama masjid/sekolah/warung nyata */
+/* POI asli OSM di dekat rute: papan kecil nama masjid/sekolah/warung nyata.
+   Koordinat POI OSM bisa jatuh di badan jalan, jadi papan digeser ke
+   posisi bebas koridor terdekat (menjauh dari rute / menyusuri rute). */
 DATA.pois.forEach(function(poi){
   var type=poi[0],name=poi[1],x=poi[2][0],z=poi[2][1];
   if(/SOTO|SATE|KOPI/i.test(name))return; /* sudah jadi warung besar */
@@ -678,11 +895,36 @@ DATA.pois.forEach(function(poi){
   var sign=signBoard([label.toUpperCase()],bg,'#ffffff',6.2,1.5);
   sign.position.set(x,2.6,z);
   /* hadapkan ke titik rute terdekat */
-  var best=null,bd=1e18;
-  for(var i=0;i<=SAMPLES;i+=8){var d=samples[i].distanceToSquared(sign.position);if(d<bd){bd=d;best=samples[i];}}
+  var best=null,bestIdx=0,bd=1e18;
+  for(var i=0;i<=SAMPLES;i+=8){var d=samples[i].distanceToSquared(sign.position);if(d<bd){bd=d;best=samples[i];bestIdx=i;}}
   sign.rotation.y=Math.atan2(best.x-x,best.z-z);
+  var tan=samples[Math.min(bestIdx+4,SAMPLES)].clone().sub(samples[Math.max(bestIdx-4,0)]).normalize();
+  var away=new THREE.Vector3(x-best.x,0,z-best.z);
+  if(away.length()<0.1)away=leftOf(tan);else away.normalize();
+  var alongs=[0,6,-6,12,-12,20,-20,30,-30,45,-45,70,-70];
+  var aways=[0,2,-2,4,-4,7,-7,11,16,24,36,50];
+  var candidates=[];
+  alongs.forEach(function(along){aways.forEach(function(aw){
+    candidates.push({along:along,away:aw,penalty:Math.abs(along)*0.6+Math.abs(aw)*1.7});
+  });});
+  candidates.sort(function(a,b){return a.penalty-b.penalty;});
+  var chosen=null;
+  for(var ci=0;ci<candidates.length;ci++){
+    var cand=candidates[ci];
+    var cx=x+tan.x*cand.along+away.x*cand.away;
+    var cz=z+tan.z*cand.along+away.z*cand.away;
+    var cl=rectClearance(cx,cz,sign.rotation.y,3.1,0.35,true);
+    if(!chosen||cl>chosen.clearance)chosen={x:cx,z:cz,along:cand.along,away:cand.away,clearance:cl};
+    if(cl>=0)break;
+  }
+  sign.position.set(chosen.x,2.6,chosen.z);
+  if(chosen.along!==0||chosen.away!==0)
+    corridorReport.movedPois.push({name:name,along:chosen.along,away:chosen.away,
+      clearance:Math.round(chosen.clearance*100)/100});
+  if(chosen.clearance<0)corridorReport.unresolved.push('POI '+name);
   scene.add(sign);
 });
+if(window.console&&console.info)console.info('Koridor jalan bebas bangunan:',corridorReport);
 
 /* jembatan di sungai dekat Moro + pagar */
 var bridgeS=null;
@@ -691,7 +933,7 @@ var bridgeS=null;
   for(var i=0;i<=SAMPLES;i++){var d=samples[i].distanceToSquared(target);if(d<bd){bd=d;best=i;}}
   bridgeS=best*spacing;
   var railMat=std(0xf2f2f2,0.6),postMat=std(0xe65100,0.7);
-  [-4.4,4.4].forEach(function(off){
+  [-5.15,5.15].forEach(function(off){ /* pagar di luar koridor (5,0) */
     for(var s=bridgeS-26;s<=bridgeS+26;s+=4){
       var sm=sampleAt(s),p=sm.p.clone().add(leftOf(sm.tan).multiplyScalar(off));
       var post=new THREE.Mesh(new THREE.BoxGeometry(0.28,1.5,0.28),postMat);
@@ -706,7 +948,7 @@ var bridgeS=null;
     scene.add(rail);
   });
   var sign=signBoard(['JEMBATAN','HATI-HATI'],'#f9a825','#263238',5.6,1.9);
-  sign.position.y=2.8;placeAtS(sign,bridgeS-38,1,7.6,true);
+  sign.position.y=2.8;placeClear(sign,bridgeS-38,1,7.6,fpSign(5.6),'Papan Jembatan','sign');
 })();
 
 /* genangan banjir */
@@ -721,7 +963,7 @@ var floods=[];
   scene.add(water);
   floods.push({s:s,pos:sm.p.clone()});
   var sign=signBoard(['AWAS BANJIR'],'#1565c0','#ffffff',5.2,1.5);
-  sign.position.y=2.6;placeAtS(sign,s-30,1,7.6,true);
+  sign.position.y=2.6;placeClear(sign,s-30,1,7.6,fpSign(5.2),'Papan Awas Banjir','sign');
 });
 /* ---------- motor + pengendara luwes ---------- */
 function limb(a,b,r,color){
