@@ -36,10 +36,20 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8fd3f7;font-family:sy
 #btnRem{right:122px;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:74px;height:74px;font-size:17px;background:linear-gradient(180deg,#ef5350,#c62828)}
 #btnPol{right:14px;bottom:calc(130px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:96px;height:52px;font-size:16px;background:linear-gradient(180deg,#ffb300,#f57c00)}
 #btnTin{right:122px;bottom:calc(108px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:74px;height:52px;font-size:16px;background:rgba(106,27,154,.9)}
-#btnCam,#btnTilt{right:14px;width:96px;height:44px;font-size:13px;background:rgba(10,50,80,.78)}
-#btnCam{top:calc(130px + env(safe-area-inset-top,0px))}
-#btnTilt{top:calc(182px + env(safe-area-inset-top,0px))}
-#btnTilt.on{background:#159947}
+#btnCam,#btnTilt{right:10px;width:112px;background:rgba(10,50,80,.82)}
+#btnCam{top:calc(128px + env(safe-area-inset-top,0px));height:44px;font-size:13px}
+#btnTilt{top:calc(180px + env(safe-area-inset-top,0px));height:58px;font-size:15px;flex-direction:column;gap:1px}
+#btnTilt small{font-size:11px;font-weight:800;opacity:.9;letter-spacing:.6px}
+#btnTilt.on{background:linear-gradient(180deg,#37c978,#129144)}
+#btnTilt.warn{background:linear-gradient(180deg,#ef5350,#c62828)}
+#tiltMeter{top:calc(126px + env(safe-area-inset-top,0px));left:14px;width:196px;max-width:56vw;background:rgba(10,40,60,.62);border-radius:14px;padding:8px 12px 9px;color:#fff;backdrop-filter:blur(4px);display:none}
+#tiltMeter.show{display:block}
+#tiltMeter .tm-label{font-size:11px;font-weight:900;letter-spacing:.5px;display:flex;justify-content:space-between}
+#tiltTrack{position:relative;height:12px;background:rgba(255,255,255,.28);border-radius:99px;margin-top:5px}
+#tiltTrack:before{content:"";position:absolute;left:50%;top:1px;bottom:1px;width:2px;background:rgba(255,255,255,.85);transform:translateX(-50%)}
+#tiltDot{position:absolute;top:50%;left:50%;width:20px;height:20px;border-radius:50%;background:#ffd23f;border:3px solid #fff;transform:translate(-50%,-50%);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#tiltStatus{font-size:12px;font-weight:700;line-height:1.35;margin-top:6px}
+#tiltMeter.warn{background:rgba(120,20,20,.82)}
 #btnJajan{left:50%;transform:translateX(-50%);bottom:calc(168px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));min-width:210px;max-width:92vw;height:56px;padding:0 20px;font-size:17px;background:linear-gradient(180deg,#ff7043,#e64a19);display:none}
 #btnJajan.show{display:flex}
 #btnJajan:active{transform:translateX(-50%) translateY(3px)}
@@ -53,13 +63,48 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8fd3f7;font-family:sy
 .big{border:none;cursor:pointer;font-family:inherit;font-weight:900;font-size:21px;color:#fff;background:linear-gradient(180deg,#37c978,#129144);padding:15px 44px;border-radius:99px;box-shadow:0 6px 0 #0b6b31,0 14px 28px rgba(0,0,0,.25);margin-top:10px;min-height:56px}
 .big:active{transform:translateY(3px);box-shadow:0 3px 0 #0b6b31}
 .small{font-size:12px!important;color:#567!important}
+.tiltMenu,.rotateMenu{display:block;width:100%;max-width:360px;margin:12px auto 0;border:3px solid #129144;cursor:pointer;font-family:inherit;font-weight:900;font-size:16px;color:#0d6e3f;background:#e8f7ee;padding:13px 18px;border-radius:99px;min-height:54px;line-height:1.25}
+.tiltMenu.on{background:linear-gradient(180deg,#37c978,#129144);color:#fff}
+.rotateMenu{border-color:#f57c00;color:#b85c00;background:#fff3e0}
+.tiltMenu small,.rotateMenu small{display:block;font-size:12px;font-weight:700;opacity:.9}
+#btnRotate{right:10px;top:calc(246px + env(safe-area-inset-top,0px));width:112px;height:44px;font-size:13px;background:linear-gradient(180deg,#ffb300,#f57c00)}
 #endCard{display:none}
 #err{position:fixed;inset:auto 10px 10px 10px;z-index:50;background:#b71c1c;color:#fff;padding:12px;border-radius:12px;font-size:13px;display:none;white-space:pre-wrap}
 @media(min-width:900px){
  #topbar{right:auto;width:520px}
  #minimap{width:150px;height:150px}
- #btnCam{top:calc(168px + env(safe-area-inset-top,0px))}
- #btnTilt{top:calc(220px + env(safe-area-inset-top,0px))}
+ #btnCam{top:calc(166px + env(safe-area-inset-top,0px))}
+ #btnTilt{top:calc(218px + env(safe-area-inset-top,0px))}
+ #btnRotate{top:calc(284px + env(safe-area-inset-top,0px))}
+ #tiltMeter{top:calc(132px + env(safe-area-inset-top,0px))}
+}
+/* MODE MIRING mendatar kayak main FF: belok di kiri bawah, gas/rem di kanan
+   bawah, peta kanan atas, HUD kiri atas — tengah layar lega buat jalan */
+@media(orientation:landscape) and (max-height:540px){
+ #topbar{right:auto;width:min(46vw,520px);padding:6px 12px}
+ #nextVillage{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #stats{font-size:12px;margin-top:4px;flex-wrap:nowrap;white-space:nowrap}
+ #minimap{width:92px;height:92px}
+ #btnCam{top:calc(108px + env(safe-area-inset-top,0px));width:100px;height:38px}
+ #btnTilt{top:calc(152px + env(safe-area-inset-top,0px));width:100px;height:48px;font-size:13px}
+ #btnRotate{display:none}
+ #tiltMeter{top:calc(92px + env(safe-area-inset-top,0px));width:186px}
+ #btnLeft,#btnRight{bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:70px;height:70px;font-size:30px}
+ #btnLeft{left:16px}#btnRight{left:98px}
+ #btnGas{right:16px;bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:92px;height:92px;font-size:19px}
+ #btnRem{right:120px;bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:70px;height:70px;font-size:15px}
+ #btnPol{right:16px;bottom:calc(116px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:92px;height:42px;font-size:14px}
+ #btnTin{right:120px;bottom:calc(94px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));width:70px;height:42px;font-size:14px}
+ #speedo{left:16px;bottom:calc(94px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));font-size:17px}
+ #btnJajan{bottom:calc(148px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+ #banner{top:24%}
+ #toast{top:38%}
+ .overlay{align-items:center;padding:8px}
+ .card{padding:12px 20px;max-height:96vh;max-width:800px}
+ .card h1{font-size:26px}
+ .card p{margin:5px 0;font-size:14px}
+ .big{padding:11px 34px;min-height:48px;font-size:18px;margin-top:6px}
+ .tiltMenu,.rotateMenu{display:inline-block;width:auto;max-width:none;margin:8px 4px 0;padding:9px 18px;min-height:46px;font-size:14px;vertical-align:top}
 }
 </style>
 </head>
@@ -75,6 +120,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8fd3f7;font-family:sy
 <div class="hud" id="banner"></div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="speedo">0 <small>km/jam</small></div>
+<div class="hud" id="tiltMeter" aria-live="polite">
+  <div class="tm-label"><span>◀ MIRING HP</span><span>▶</span></div>
+  <div id="tiltTrack"><div id="tiltDot"></div></div>
+  <div id="tiltStatus">Menunggu sensor gerak…</div>
+</div>
 
 <button class="btn" id="btnLeft" aria-label="Belok kiri">◀</button>
 <button class="btn" id="btnRight" aria-label="Belok kanan">▶</button>
@@ -83,7 +133,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8fd3f7;font-family:sy
 <button class="btn" id="btnPol">GAS POL</button>
 <button class="btn" id="btnTin">TIN!</button>
 <button class="btn" id="btnCam">KAMERA</button>
-<button class="btn" id="btnTilt">MODE MIRING</button>
+<button class="btn" id="btnTilt" aria-pressed="false">MIRING HP<small>MATI</small></button>
+<button class="btn" id="btnRotate">PUTAR LAYAR</button>
 <button class="btn" id="btnJajan">JAJAN</button>
 <div class="hud" id="attrib">Jalan, sungai &amp; bangunan: © OpenStreetMap contributors (ODbL)</div>
 
@@ -91,9 +142,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#8fd3f7;font-family:sy
   <div class="card">
     <h1>Lamongan<span>.megilan</span></h1>
     <p class="route">Pangkatrejo → Parengan → Maduran → Pangean → Sekaran → Moro → Kembangan → Siman → Bulu Tengger → Miru → Pucuk</p>
-    <p>Gasnya <b>manual</b>: tahan tombol <b>GAS</b> baru jalan. Belok pakai tombol ◀ ▶, geser jari di layar bawah, atau <b>MODE MIRING</b> lalu miringkan HP. Geser layar atas buat lihat sekitar, tombol <b>KAMERA</b> ganti sudut.</p>
+    <p>Gasnya <b>manual</b>: tahan tombol <b>GAS</b> baru jalan. Belok pakai tombol ◀ ▶ atau geser jari di layar bawah — <b>motornya rebah sendiri pas belok</b>, makin kencang dan tajam belokannya makin rebah. Geser layar atas buat lihat sekitar, tombol <b>KAMERA</b> ganti sudut.</p>
     <p>Umurmu bertambah di jalan. Mampir jajan di warung, pasar, dan kedai soto biar terasa muda lagi. Awas bebek menyeberang, traktor, truk, dan banjir!</p>
     <button class="big" id="btnStart">MULAI NAIK MOTOR</button>
+    <button class="tiltMenu" id="btnTiltMenu" aria-pressed="false">Mode miring HP: MATI<small>Ketuk untuk belok dengan memiringkan HP</small></button>
+    <button class="rotateMenu" id="btnRotateMenu">Putar layar: mode miring<small>Mendatar kayak main FF, gas di kanan belok di kiri</small></button>
     <p class="small">Rute, belokan, sungai, dan posisi bangunan mengikuti data peta asli OpenStreetMap. © OpenStreetMap contributors.</p>
   </div>
 </div>
@@ -694,7 +747,7 @@ function makeWheel(r){
   return orient.parent;
 }
 var bike=new THREE.Group(),leanG=new THREE.Group(),forkG=new THREE.Group();
-var wheelF,wheelR,riderTorso,scarf,armL,armR;
+var wheelF,wheelR,riderTorso,riderHead,scarf,armL,armR;
 (function(){
   bike.add(leanG);
   var red=std(0xd81f3c,0.35,0.15),dark=std(0x263238,0.7),chrome=std(0xd7dee3,0.25,0.85);
@@ -741,7 +794,7 @@ var wheelF,wheelR,riderTorso,scarf,armL,armR;
   torso.position.set(0,0.48,0.05);torso.rotation.x=0.38;torso.castShadow=true;riderTorso.add(torso);
   var stripe=new THREE.Mesh(new THREE.TorusGeometry(0.31,0.05,6,16),std(0xffd23f,0.7));
   stripe.position.set(0,0.42,0.12);stripe.rotation.x=Math.PI/2-0.38;riderTorso.add(stripe);
-  var headG=new THREE.Group();headG.position.set(0,1.08,0.3);riderTorso.add(headG);
+  var headG=new THREE.Group();headG.position.set(0,1.08,0.3);riderTorso.add(headG);riderHead=headG;
   var face=new THREE.Mesh(new THREE.SphereGeometry(0.24,14,12),std(0xc68642,0.65));
   headG.add(face);
   var helmet=new THREE.Mesh(new THREE.SphereGeometry(0.31,16,12,0,Math.PI*2,0,Math.PI*0.62),std(0xffb300,0.35));
@@ -915,9 +968,10 @@ function horn(){beep(392,0.34,'square',0.13);beep(494,0.34,'square',0.11);}
 function quack(){beep(620,0.16,'sawtooth',0.1,240);setTimeout(function(){beep(560,0.14,'sawtooth',0.09,220);},150);}
 /* ---------- keadaan permainan ---------- */
 var REAL_KM=17.8;
-var player={pos:new THREE.Vector3(),heading:0,speed:0,steer:0,lean:0,idx:8,s:0,offroad:false};
+var player={pos:new THREE.Vector3(),heading:0,speed:0,steer:0,lean:0,leanVel:0,idx:8,s:0,offroad:false};
 var game={started:false,finished:false,time:0,umur:17,energi:100,jajan:0,umurTimer:0,nextMark:1,nearSpot:null};
-var input={gas:false,rem:false,pol:false,left:false,right:false,dragSteer:0,tiltSteer:0,tiltOn:false};
+var input={gas:false,rem:false,pol:false,left:false,right:false,dragSteer:0,tiltSteer:0,tiltOn:false,
+  tiltCalib:null,tiltCalibSum:0,tiltCalibN:0,tiltCalibStart:0,tiltSeen:false,tiltLastAt:0,tiltWarn:false};
 var camMode=0,lookYaw=0,lookPitch=0,camPos=new THREE.Vector3(0,8,-14),shake=0;
 var camNames=['Belakang','Dekat','Samping','Depan','Atas'];
 
@@ -925,7 +979,7 @@ function resetGame(){
   var sm=sampleAt(14);
   player.pos.copy(sm.p).add(leftOf(sm.tan).multiplyScalar(2.1));
   player.heading=Math.atan2(sm.tan.x,sm.tan.z);
-  player.speed=0;player.steer=0;player.lean=0;player.idx=sm.idx;player.s=14;
+  player.speed=0;player.steer=0;player.lean=0;player.leanVel=0;player.idx=sm.idx;player.s=14;
   game.time=0;game.umur=17;game.energi=100;game.jajan=0;game.umurTimer=0;
   game.nextMark=1;game.finished=false;game.nearSpot=null;
   spots.forEach(function(sp){sp.cool=0;});
@@ -965,6 +1019,7 @@ function updateHUD(){
   $('energi').textContent='Tenaga '+Math.round(game.energi)+'%';
   $('jajanStat').textContent='Jajan '+game.jajan+'×';
   $('speedo').innerHTML=Math.round(Math.abs(player.speed)*3.4)+' <small>km/jam</small>';
+  if(input.tiltOn)$('tiltDot').style.left=(50+input.tiltSteer*44)+'%';
 }
 
 /* minimap rute asli */
@@ -1038,26 +1093,146 @@ $('btnCam').addEventListener('click',function(){
   initAudio();camMode=(camMode+1)%camNames.length;
   toast('Kamera: '+camNames[camMode]);beep(740,0.09,'sine',0.1);
 });
-$('btnTilt').addEventListener('click',function(){
+/* ---------- mode miring HP (kontrol tambahan) ---------- */
+var tiltCheckTimer=null;
+function setTiltStatus(msg,warn){
+  $('tiltStatus').textContent=msg;
+  $('tiltMeter').classList.toggle('warn',!!warn);
+  $('btnTilt').classList.toggle('warn',!!warn&&input.tiltOn);
+  input.tiltWarn=!!warn;
+}
+function syncTiltUI(){
+  var on=input.tiltOn;
+  $('btnTilt').innerHTML='MIRING HP<small>'+(on?'AKTIF':'MATI')+'</small>';
+  $('btnTilt').classList.toggle('on',on);
+  $('btnTilt').setAttribute('aria-pressed',on?'true':'false');
+  var m=$('btnTiltMenu');
+  m.innerHTML=on?'Mode miring HP: AKTIF<small>Miringkan HP kiri-kanan buat belok. Ketuk untuk mematikan</small>'
+               :'Mode miring HP: MATI<small>Ketuk untuk belok dengan memiringkan HP</small>';
+  m.classList.toggle('on',on);
+  m.setAttribute('aria-pressed',on?'true':'false');
+  $('tiltMeter').classList.toggle('show',on||input.tiltWarn);
+}
+function tiltWarning(msg){
+  input.tiltOn=false;input.tiltSteer=0;
+  clearTimeout(tiltCheckTimer);
+  setTiltStatus(msg,true);
+  syncTiltUI();
+  toast(msg,6500);
+}
+function startTiltCalibration(){
+  input.tiltCalib=null;input.tiltCalibSum=0;input.tiltCalibN=0;input.tiltCalibStart=0;
+  input.tiltSteer=0;
+  setTiltStatus(input.tiltSeen?'Kalibrasi: tahan HP lurus sebentar…':'Menunggu sensor gerak…',false);
+}
+function enableTilt(){
+  input.tiltOn=true;input.tiltSeen=false;input.tiltLastAt=0;
+  startTiltCalibration();
+  syncTiltUI();
+  toast('Mode miring HP aktif. Tahan HP lurus sebentar buat kalibrasi…',3200);
+  clearTimeout(tiltCheckTimer);
+  tiltCheckTimer=setTimeout(function(){
+    if(input.tiltOn&&!input.tiltSeen){
+      setTiltStatus('Sensor gerak tidak terbaca. Izinkan sensor gerak di pengaturan browser, atau buka game ini di Chrome. Tombol ◀ ▶ tetap bisa dipakai.',true);
+      syncTiltUI();
+      toast('Sensor gerak tidak terbaca. Cek izin sensor gerak di browser, atau pakai tombol ◀ ▶.',6500);
+    }
+  },3000);
+}
+function disableTilt(){
+  input.tiltOn=false;input.tiltSteer=0;input.tiltWarn=false;
+  clearTimeout(tiltCheckTimer);
+  $('btnTilt').classList.remove('warn');
+  syncTiltUI();
+  toast('Mode miring HP mati. Belok pakai tombol ◀ ▶.');
+}
+function toggleTilt(){
   initAudio();
-  function enable(){
-    input.tiltOn=!input.tiltOn;
-    $('btnTilt').classList.toggle('on',input.tiltOn);
-    toast(input.tiltOn?'Mode miring aktif: miringkan HP buat belok':'Mode miring mati');
+  if(input.tiltOn){disableTilt();return;}
+  input.tiltWarn=false;
+  if(typeof DeviceOrientationEvent==='undefined'){
+    tiltWarning('Browser ini tidak mendukung sensor gerak. Buka di Chrome, atau belok pakai tombol ◀ ▶.');
+    return;
   }
-  if(!input.tiltOn&&typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){
+  if(window.isSecureContext===false){
+    tiltWarning('Sensor gerak hanya jalan di alamat aman (https). Buka link https-nya, atau belok pakai tombol ◀ ▶.');
+    return;
+  }
+  if(typeof DeviceOrientationEvent.requestPermission==='function'){
     DeviceOrientationEvent.requestPermission().then(function(r){
-      if(r==='granted')enable();else toast('Izin sensor gerak ditolak');
-    }).catch(function(){toast('Sensor gerak tidak tersedia');});
-  }else enable();
-});
+      if(r==='granted')enableTilt();
+      else tiltWarning('Izin sensor gerak ditolak. Ketuk lagi lalu pilih Izinkan, atau belok pakai tombol ◀ ▶.');
+    }).catch(function(){
+      tiltWarning('Izin sensor gerak gagal diminta. Ketuk lagi, atau belok pakai tombol ◀ ▶.');
+    });
+  }else enableTilt();
+}
+$('btnTilt').addEventListener('click',toggleTilt);
+$('btnTiltMenu').addEventListener('click',toggleTilt);
+function tiltRawValue(ev){
+  var angle=0;
+  if(screen.orientation&&typeof screen.orientation.angle==='number')angle=screen.orientation.angle;
+  else if(typeof window.orientation==='number')angle=window.orientation;
+  angle=((angle%360)+360)%360;
+  if(angle===90)return ev.beta;
+  if(angle===270)return ev.beta==null?null:-ev.beta;
+  if(angle===180)return ev.gamma==null?null:-ev.gamma;
+  return ev.gamma;
+}
 window.addEventListener('deviceorientation',function(ev){
-  if(!input.tiltOn||ev.gamma==null)return;
-  var angle=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
-  var v=ev.gamma;
-  if(angle===90)v=ev.beta;else if(angle===-90||angle===270)v=-ev.beta;
-  input.tiltSteer=clamp(v/24,-1,1);
+  if(!input.tiltOn)return;
+  var v=tiltRawValue(ev);
+  if(v==null||!isFinite(v))return;
+  var now=performance.now();
+  if(!input.tiltSeen){
+    input.tiltSeen=true;
+    clearTimeout(tiltCheckTimer);
+    setTiltStatus('Kalibrasi: tahan HP lurus sebentar…',false);
+    syncTiltUI();
+  }
+  /* kalibrasi posisi tengah: rata-rata bacaan selama ~0,7 detik pertama */
+  if(input.tiltCalib===null){
+    if(!input.tiltCalibStart)input.tiltCalibStart=now;
+    input.tiltCalibSum+=v;input.tiltCalibN++;
+    input.tiltLastAt=now;
+    if(now-input.tiltCalibStart>=700&&input.tiltCalibN>=3){
+      input.tiltCalib=input.tiltCalibSum/input.tiltCalibN;
+      setTiltStatus('Sensor aktif. Miringkan HP kiri-kanan buat belok.',false);
+      toast('Siap! Miringkan HP kiri-kanan buat belok.',2600);
+      beep(880,0.12,'sine',0.12);
+    }
+    return;
+  }
+  var d=v-input.tiltCalib;
+  while(d>180)d-=360;
+  while(d<-180)d+=360;
+  /* zona mati 2,2° biar tidak goyang, belok penuh di miring ~19° */
+  var mag=clamp((Math.abs(d)-2.2)/16.8,0,1);
+  var target=(d<0?-1:1)*Math.pow(mag,0.85);
+  var dtEv=input.tiltLastAt?Math.min(0.1,(now-input.tiltLastAt)/1000):0.016;
+  input.tiltLastAt=now;
+  input.tiltSteer=lerp(input.tiltSteer,target,1-Math.exp(-dtEv*11));
 });
+var tiltRecalAt=0;
+function recalibrateTilt(){
+  if(!input.tiltOn)return;
+  var nowMs=performance.now();
+  if(nowMs-tiltRecalAt<900)return;
+  tiltRecalAt=nowMs;
+  input.tiltSeen=false;
+  startTiltCalibration();
+  toast('Layar berputar. Tahan HP lurus sebentar, kalibrasi ulang…',2800);
+  clearTimeout(tiltCheckTimer);
+  tiltCheckTimer=setTimeout(function(){
+    if(input.tiltOn&&!input.tiltSeen){
+      setTiltStatus('Sensor gerak tidak terbaca. Izinkan sensor gerak di pengaturan browser, atau buka game ini di Chrome. Tombol ◀ ▶ tetap bisa dipakai.',true);
+      syncTiltUI();
+    }
+  },3000);
+}
+window.addEventListener('orientationchange',function(){setTimeout(recalibrateTilt,350);});
+if(screen.orientation&&screen.orientation.addEventListener)
+  screen.orientation.addEventListener('change',function(){setTimeout(recalibrateTilt,350);});
 /* geser layar: atas = lihat sekitar, bawah = belok */
 var drags={};
 renderer.domElement.addEventListener('pointerdown',function(ev){
@@ -1085,6 +1260,7 @@ var keys={};
 window.addEventListener('keydown',function(ev){
   keys[ev.code]=true;initAudio();
   if(ev.code==='KeyC')$('btnCam').click();
+  if(ev.code==='KeyT'&&!ev.repeat)toggleTilt();
   if(ev.code==='Space'){ev.preventDefault();if(!ev.repeat)$('btnTin').dispatchEvent(new Event('pointerdown'));}
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(ev.code)>=0)ev.preventDefault();
 });
@@ -1115,11 +1291,60 @@ $('btnAgain').addEventListener('click',function(){
   $('endCard').style.display='none';
   banner('Berangkat lagi dari Pangkatrejo<small>Tahan GAS!</small>',2400);
 });
-window.addEventListener('resize',function(){
+function onResize(){
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-});
+}
+window.addEventListener('resize',onResize);
+window.addEventListener('orientationchange',function(){setTimeout(onResize,120);setTimeout(onResize,450);});
+document.addEventListener('fullscreenchange',function(){setTimeout(onResize,120);syncRotateUI();});
+if(window.visualViewport)window.visualViewport.addEventListener('resize',onResize);
+
+/* ---------- putar layar: mode miring mendatar kayak FF ---------- */
+function syncRotateUI(){
+  var fs=!!document.fullscreenElement;
+  $('btnRotate').textContent=fs?'LAYAR BIASA':'PUTAR LAYAR';
+  $('btnRotateMenu').innerHTML=fs?'Layar biasa<small>Keluar dari mode miring mendatar</small>'
+    :'Putar layar: mode miring<small>Mendatar kayak main FF, gas di kanan belok di kiri</small>';
+}
+function toggleLandscape(){
+  initAudio();
+  if(document.fullscreenElement){
+    if(screen.orientation&&screen.orientation.unlock)try{screen.orientation.unlock();}catch(e){}
+    if(document.exitFullscreen)document.exitFullscreen();
+    return;
+  }
+  var el=document.documentElement;
+  var req=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(!req){
+    toast('Browser ini tidak bisa memutar layar sendiri. Putar HP-nya menyamping, tampilannya menyesuaikan sendiri.',6000);
+    return;
+  }
+  var p,called=false;
+  try{p=req.call(el,{navigationUI:'hide'});called=true;}catch(e){}
+  if(!called){
+    try{p=req.call(el);}catch(e2){
+      toast('Tidak bisa layar penuh dari sini. Putar HP-nya menyamping, tampilannya menyesuaikan sendiri.',6000);
+      return;
+    }
+  }
+  if(p&&p.catch)p=p.catch(function(){return req.call(el);});
+  Promise.resolve(p).then(function(){
+    if(screen.orientation&&screen.orientation.lock){
+      return screen.orientation.lock('landscape').then(function(){
+        toast('Mode miring aktif. Gas di kanan, belok di kiri!',3000);
+      }).catch(function(){
+        toast('Layar penuh aktif. Putar HP-nya menyamping biar mendatar kayak FF.',5000);
+      });
+    }
+    toast('Layar penuh aktif. Putar HP-nya menyamping biar mendatar kayak FF.',5000);
+  }).catch(function(){
+    toast('Tidak bisa layar penuh dari sini. Putar HP-nya menyamping, tampilannya menyesuaikan sendiri.',6000);
+  });
+}
+$('btnRotate').addEventListener('click',toggleLandscape);
+$('btnRotateMenu').addEventListener('click',toggleLandscape);
 
 /* ---------- fisika & dunia ---------- */
 function nearestIdx(){
@@ -1242,19 +1467,38 @@ function step(dt){
     jb.classList.add('show');
   }else jb.classList.remove('show');
 
-  /* visual motor: miring luwes, roda berputar, suspensi */
-  var targetLean=-player.steer*clamp(Math.abs(player.speed)/22,0,1)*0.62;
-  player.lean=lerp(player.lean,targetLean,1-Math.exp(-dt*6));
-  var bob=Math.sin(elapsed*(player.offroad?17:9))*0.035*clamp(Math.abs(player.speed)/14,0,1);
-  bike.position.set(player.pos.x,0.08+bob,player.pos.z);
+  /* visual motor: REBAH pas belok. Motor menghadap +Z, kanan pengendara = -X,
+     jadi belok kanan (steer>0) harus rebah dengan rotation.z positif (puncak
+     motor condong ke -X). Besarnya dari kecepatan x laju belok, seperti motor
+     asli: tan(rebah) sebanding v * yawRate. Pegas teredam bikin rebahnya
+     masuk-keluar halus, sedikit memantul, lalu tegak lagi saat lurus. */
+  var speedAbs=Math.abs(player.speed);
+  var yawRate=player.steer*steerPower*Math.sign(player.speed||1);
+  var targetLean=Math.atan(clamp(speedAbs*yawRate/25,-1.1,1.1))*0.94;
+  var leanAcc=(targetLean-player.lean)*72-player.leanVel*13.5;
+  player.leanVel+=leanAcc*dt;
+  player.lean+=player.leanVel*dt;
+  if(player.lean>0.92){player.lean=0.92;player.leanVel=Math.min(0,player.leanVel);}
+  if(player.lean<-0.92){player.lean=-0.92;player.leanVel=Math.max(0,player.leanVel);}
+  var bob=Math.sin(elapsed*(player.offroad?17:9))*0.035*clamp(speedAbs/14,0,1);
+  bike.position.set(player.pos.x,0.08+bob+Math.abs(Math.sin(player.lean))*0.05,player.pos.z);
   bike.rotation.y=player.heading;
   leanG.rotation.z=player.lean;
-  leanG.rotation.x=Math.sin(elapsed*7)*0.012*clamp(Math.abs(player.speed)/16,0,1);
-  forkG.rotation.y=-player.steer*0.42;
+  leanG.rotation.x=Math.sin(elapsed*7)*0.012*clamp(speedAbs/16,0,1);
+  /* setang belok banyak saat pelan, sedikit saja saat kencang (rebah yang membelokkan) */
+  forkG.rotation.y=-player.steer*(0.44-0.2*clamp(speedAbs/24,0,1));
   var spin=player.speed*dt/0.52;
   wheelF.userData.spin.rotation.z+=spin;wheelR.userData.spin.rotation.z+=spin;
-  riderTorso.rotation.z=player.lean*0.35;
-  riderTorso.position.y=1.18+Math.sin(elapsed*9)*0.02*clamp(Math.abs(player.speed)/14,0,1);
+  /* badan pengendara ikut rebah lebih dalam, bergeser ke sisi dalam belokan,
+     kepala menoleh ke arah belokan dan tetap lebih tegak dari motornya */
+  riderTorso.rotation.z=player.lean*0.2;
+  riderTorso.position.x=-player.lean*0.12;
+  riderTorso.position.y=1.18+Math.sin(elapsed*9)*0.02*clamp(speedAbs/14,0,1);
+  if(riderHead){
+    var headYawTarget=-player.steer*0.4*clamp(speedAbs/11,0,1);
+    riderHead.rotation.y=lerp(riderHead.rotation.y,headYawTarget,1-Math.exp(-dt*6));
+    riderHead.rotation.z=-player.lean*0.32;
+  }
   scarf.rotation.x=-clamp(Math.abs(player.speed)/30,0,1)*0.9+Math.sin(elapsed*11)*0.16*clamp(Math.abs(player.speed)/18,0,1);
   scarf.scale.z=0.7+clamp(Math.abs(player.speed)/30,0,1)*0.8;
 
@@ -1352,6 +1596,9 @@ function step(dt){
   if(camMode===3)lookTarget.add(fwd.clone().multiplyScalar(-3));
   else lookTarget.add(fwd.clone().multiplyScalar(9));
   camera.lookAt(lookTarget);
+  /* kamera ikut miring sedikit searah rebahnya motor biar belokannya terasa */
+  var camRoll=[0.2,0.27,0.06,0,0][camMode];
+  if(camRoll)camera.rotateZ(-player.lean*camRoll);
   var targetFov=62+(pol&&Math.abs(player.speed)>18?9:0);
   camera.fov=lerp(camera.fov,targetFov,dt*3);camera.updateProjectionMatrix();
 
